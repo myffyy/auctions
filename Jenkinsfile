@@ -82,8 +82,16 @@ sha=$(git rev-parse HEAD)
 repo=ghcr.io/myffyy/auctions
 printf '%s' "$REG_TOKEN" | docker login ghcr.io --username "$REG_USER" --password-stdin
 docker tag "auctions-ci:$sha" "$repo:$sha"
-docker push "$repo:$sha" | tee reports/push.log
-digest=$(sed -nE 's/.* digest: (sha256:[0-9a-f]{64}) .*/\\1/p' reports/push.log)
+for attempt in 1 2 3; do
+    if docker push "$repo:$sha" 2>&1 | tee "reports/push-$attempt.log"; then
+        break
+    fi
+    if [[ "$attempt" == 3 ]] || ! grep -Eqi 'TLS handshake timeout|i/o timeout|connection reset|unexpected EOF' "reports/push-$attempt.log"; then
+        exit 1
+    fi
+    sleep "$((attempt * 10))"
+done
+digest=$(sed -nE 's/.* digest: (sha256:[0-9a-f]{64}) .*/\\1/p' "reports/push-$attempt.log")
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 printf '%s\\n' "$digest" > reports/release-digest.txt
 '''
