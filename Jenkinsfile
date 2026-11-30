@@ -10,8 +10,8 @@ pipeline {
             steps {
                 deleteDir()
                 script {
-                    if (params.RELEASE_ACTION != 'AUTO' && (env.BRANCH_NAME != 'feat/lr6-jenkins-delivery' || env.CHANGE_ID)) {
-                        error('Ручной выпуск разрешён только из ветки ЛР6')
+                    if (params.RELEASE_ACTION != 'AUTO' && (env.CHANGE_ID || env.TAG_NAME)) {
+                        error('Ручной выпуск запускается из сборки ветки, а не PR или Git-тега')
                     }
                     if (params.RELEASE_ACTION == 'DEPLOY_TAG' && !(params.RELEASE_TAG ==~ /[0-9a-f]{40}/)) {
                         error('RELEASE_TAG должен содержать полный SHA коммита')
@@ -68,8 +68,16 @@ pipeline {
             }
         }
         stage('CD') {
-            when { allOf { branch 'feat/lr6-jenkins-delivery'; not { changeRequest() } } }
+            when { allOf { not { changeRequest() }; not { buildingTag() } } }
             stages {
+                stage('Подтверждение выпуска') {
+                    when { expression { params.RELEASE_ACTION == 'AUTO' } }
+                    steps {
+                        timeout(time: 15, unit: 'MINUTES') {
+                            input message: "Опубликовать и развернуть на staging образ из ветки ${env.BRANCH_NAME}?", ok: 'Выпустить'
+                        }
+                    }
+                }
                 stage('Публикация') {
                     when { expression { params.RELEASE_ACTION == 'AUTO' } }
                     steps {
