@@ -43,6 +43,8 @@ RUN addgroup -g 10001 -S appuser \
     && adduser -S -D -H -u 10001 -G appuser appuser \
     && chown -R appuser:appuser /app
 
+ARG RELEASE_REVISION=development
+ENV RELEASE_REVISION=${RELEASE_REVISION}
 USER appuser
 
 # venv в PATH; слушаем все интерфейсы контейнера

@@ -1,10 +1,29 @@
 pipeline {
     agent { label 'auctions-ci' }
+    parameters {
+        choice(name: 'RELEASE_ACTION', choices: ['AUTO', 'DEPLOY_TAG', 'ROLLBACK'], description: 'Режим выпуска staging')
+        string(name: 'RELEASE_TAG', defaultValue: '', description: 'Полный SHA коммита для DEPLOY_TAG')
+    }
     options { skipDefaultCheckout(); timestamps(); timeout(time: 90, unit: 'MINUTES'); disableConcurrentBuilds(); buildDiscarder(logRotator(daysToKeepStr: '14')) }
     stages {
-        stage('Подготовка') {
+        stage('Режим выпуска') {
             steps {
                 deleteDir()
+                script {
+                    if (params.RELEASE_ACTION != 'AUTO' && (env.BRANCH_NAME != 'feat/lr6-jenkins-delivery' || env.CHANGE_ID)) {
+                        error('Ручной выпуск разрешён только из ветки ЛР6')
+                    }
+                    if (params.RELEASE_ACTION == 'DEPLOY_TAG' && !(params.RELEASE_TAG ==~ /[0-9a-f]{40}/)) {
+                        error('RELEASE_TAG должен содержать полный SHA коммита')
+                    }
+                }
+            }
+        }
+        stage('CI') {
+            when { expression { params.RELEASE_ACTION == 'AUTO' } }
+            stages {
+        stage('Подготовка') {
+            steps {
                 checkout scm
                 script { env.CI_DB = 'auctions-ci-' + java.util.UUID.randomUUID().toString() }
                 sh '''
@@ -42,9 +61,58 @@ pipeline {
             steps { sh '''
                 set -eu
                 SHA=$(git rev-parse HEAD)
-                docker build -t "auctions-ci:$SHA" .
+                docker build --build-arg "RELEASE_REVISION=$SHA" --label "org.opencontainers.image.revision=$SHA" -t "auctions-ci:$SHA" .
                 make image-check IMAGE="auctions-ci:$SHA"
             ''' }
+        }
+            }
+        }
+        stage('CD') {
+            when { allOf { branch 'feat/lr6-jenkins-delivery'; not { changeRequest() } } }
+            stages {
+                stage('Публикация') {
+                    when { expression { params.RELEASE_ACTION == 'AUTO' } }
+                    steps {
+                        withCredentials([usernamePassword(credentialsId: 'auctions-lr6-registry-push', usernameVariable: 'REG_USER', passwordVariable: 'REG_TOKEN')]) {
+                            sh '''#!/usr/bin/env bash
+set -euo pipefail
+export DOCKER_CONFIG=$(mktemp -d)
+trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
+sha=$(git rev-parse HEAD)
+repo=ghcr.io/myffyy/auctions
+printf '%s' "$REG_TOKEN" | docker login ghcr.io --username "$REG_USER" --password-stdin
+docker tag "auctions-ci:$sha" "$repo:$sha"
+docker push "$repo:$sha" | tee reports/push.log
+digest=$(sed -nE 's/.* digest: (sha256:[0-9a-f]{64}) .*/\\1/p' reports/push.log)
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+printf '%s\\n' "$digest" > reports/release-digest.txt
+'''
+                        }
+                    }
+                }
+                stage('Staging и приёмка') {
+                    steps {
+                        withCredentials([
+                            sshUserPrivateKey(credentialsId: 'auctions-lr6-staging-ssh', keyFileVariable: 'STAGING_KEY', usernameVariable: 'STAGING_USER'),
+                            file(credentialsId: 'auctions-lr6-known-hosts', variable: 'STAGING_HOSTS')
+                        ]) {
+                            sh '''#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p reports
+case "$RELEASE_ACTION" in
+    AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
+    DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
+    ROLLBACK) args=rollback ;;
+    *) exit 1 ;;
+esac
+ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \\
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_HOSTS" \\
+    "$STAGING_USER@192.168.64.24" "$args" |& tee reports/staging.log
+'''
+                        }
+                    }
+                }
+            }
         }
     }
     post {
