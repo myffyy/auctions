@@ -115,7 +115,7 @@ printf '%s\\n' "$digest" > reports/release-digest.txt
                             sh '''#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p reports
-case "$RELEASE_ACTION" in
+case "${RELEASE_ACTION:-AUTO}" in
     AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
     DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
     ROLLBACK) args=rollback ;;
