@@ -112,7 +112,7 @@ printf '%s\\n' "$digest" > reports/release-digest.txt
                             sshUserPrivateKey(credentialsId: 'auctions-lr6-staging-ssh', keyFileVariable: 'STAGING_KEY', usernameVariable: 'STAGING_USER'),
                             file(credentialsId: 'auctions-lr6-known-hosts', variable: 'STAGING_HOSTS')
                         ]) {
-                            sh '''#!/usr/bin/env bash
+                            sh(label: 'Выкладка на staging и проверка', script: '''#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p reports
 case "${RELEASE_ACTION:-AUTO}" in
@@ -124,7 +124,7 @@ esac
 ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \\
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_HOSTS" \\
     "$STAGING_USER@192.168.64.24" "$args" |& tee reports/staging.log
-'''
+''')
                         }
                     }
                 }
