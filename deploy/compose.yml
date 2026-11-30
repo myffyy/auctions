@@ -1,0 +1,42 @@
+name: auctions-lr6-staging
+services:
+  db:
+    image: postgres:14-alpine@sha256:862ffc2556a2db763f0439c8323490000cd01975d2798a845e4a8dd3a905862f
+    environment:
+      POSTGRES_USER: auctions
+      POSTGRES_DB: auctions
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, auctions, -d, auctions]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  migrate:
+    image: &release ${APP_IMAGE:?required}
+    environment: &settings
+      DATABASE_URL: ${DATABASE_URL:?required}
+      SESSION_SECRET: ${SESSION_SECRET:?required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+    command: [alembic, upgrade, head]
+    depends_on:
+      db:
+        condition: service_healthy
+  app:
+    image: *release
+    environment: *settings
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:18060:8000'
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+volumes:
+  db-data:

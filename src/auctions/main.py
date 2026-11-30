@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -38,6 +40,11 @@ async def redirect_unauthenticated_pages(request: Request, call_next):
     ):
         return RedirectResponse("/login", status_code=303)
     return response
+
+
+@app.get("/version", tags=["service"])
+def version() -> dict[str, str]:
+    return {"revision": os.getenv("RELEASE_REVISION", "development")}
 
 
 @app.get("/health", tags=["service"])
