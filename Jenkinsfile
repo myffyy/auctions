@@ -26,7 +26,7 @@ pipeline {
             steps {
                 checkout scm
                 script { env.CI_DB = 'auctions-ci-' + java.util.UUID.randomUUID().toString() }
-                sh '''
+                sh(label: 'Подготовка PostgreSQL и установка зависимостей', script: '''
                 set -eu
                 mkdir -p reports
                 docker run -d --name "$CI_DB" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=ci-test-only postgres:14-alpine
@@ -35,9 +35,9 @@ pipeline {
                     i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1
                 done
                 uv sync --locked
-            '''
+            ''')
                 script {
-                    def port = sh(script: 'docker port "$CI_DB" 5432 | head -n 1 | cut -d: -f2', returnStdout: true).trim()
+                    def port = sh(label: 'Определение порта PostgreSQL', script: 'docker port "$CI_DB" 5432 | head -n 1 | cut -d: -f2', returnStdout: true).trim()
                     env.TEST_DATABASE_URL = "postgresql+psycopg://postgres:ci-test-only@127.0.0.1:${port}/auctions_test"
                     env.SETUP_DATABASE_URL = "postgresql+psycopg://postgres:ci-test-only@127.0.0.1:${port}/postgres"
                     env.DATABASE_URL = "postgresql+psycopg://postgres:ci-test-only@127.0.0.1:${port}/auctions"
@@ -58,12 +58,12 @@ pipeline {
             steps { sh 'make container-check' }
         }
         stage('Сборка и анализ') {
-            steps { sh '''
+            steps { sh(label: 'Сборка и проверка Docker-образа', script: '''
                 set -eu
                 SHA=$(git rev-parse HEAD)
                 docker build --build-arg "RELEASE_REVISION=$SHA" --label "org.opencontainers.image.revision=$SHA" -t "auctions-ci:$SHA" .
                 make image-check IMAGE="auctions-ci:$SHA"
-            ''' }
+            ''') }
         }
             }
         }
@@ -82,7 +82,7 @@ pipeline {
                     when { expression { params.RELEASE_ACTION == 'AUTO' } }
                     steps {
                         withCredentials([usernamePassword(credentialsId: 'auctions-lr6-registry-push', usernameVariable: 'REG_USER', passwordVariable: 'REG_TOKEN')]) {
-                            sh '''#!/usr/bin/env bash
+                            sh(label: 'Публикация Docker-образа в GHCR', script: '''#!/usr/bin/env bash
 set -euo pipefail
 export DOCKER_CONFIG=$(mktemp -d)
 trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
@@ -102,7 +102,7 @@ done
 digest=$(sed -nE 's/.* digest: (sha256:[0-9a-f]{64}) .*/\\1/p' "reports/push-$attempt.log")
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 printf '%s\\n' "$digest" > reports/release-digest.txt
-'''
+''')
                         }
                     }
                 }
@@ -135,7 +135,7 @@ ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=1
         always {
             archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
             junit allowEmptyResults: true, testResults: 'reports/tests.xml'
-            sh 'if [ -n "${CI_DB:-}" ]; then docker rm -f "$CI_DB" >/dev/null 2>&1 || true; fi'
+            sh(label: 'Удаление тестового контейнера PostgreSQL', script: 'if [ -n "${CI_DB:-}" ]; then docker rm -f "$CI_DB" >/dev/null 2>&1 || true; fi')
         }
     }
 }
