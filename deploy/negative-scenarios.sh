@@ -25,6 +25,7 @@ restore() {
 trap restore EXIT
 
 accepted_before=$(sha256sum accepted | awk '{print $1}')
+failures=0
 read -r sha digest < <(head -n 1 accepted)
 [[ "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 
@@ -35,6 +36,8 @@ expected_failure() {
     local verdict=FAIL
     if [[ "$code" -ne 0 && "$accepted_now" == "$accepted_before" ]]; then
         verdict=PASS
+    else
+        failures=$((failures + 1))
     fi
     local stage
     stage=$(grep -oE 'Release failed at: [a-z]+' <<<"$output" | tail -n 1)
@@ -86,3 +89,4 @@ expected_failure 'Недоступный registry' "$code" "$output"
 cp -a "$results" /home/app-server/lr6-negative-results.md
 chown app-server:app-server /home/app-server/lr6-negative-results.md
 cat "$results"
+[[ "$failures" == 0 ]]

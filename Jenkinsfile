@@ -1,7 +1,7 @@
 pipeline {
     agent { label 'auctions-ci' }
     parameters {
-        choice(name: 'RELEASE_ACTION', choices: ['AUTO', 'DEPLOY_TAG', 'ROLLBACK'], description: 'Режим выпуска staging')
+        choice(name: 'RELEASE_ACTION', choices: ['AUTO', 'DEPLOY_TAG', 'ROLLBACK', 'NEGATIVE_TESTS'], description: 'Режим выпуска staging')
         string(name: 'RELEASE_TAG', defaultValue: '', description: 'Полный SHA коммита для DEPLOY_TAG')
     }
     options { skipDefaultCheckout(); timestamps(); timeout(time: 90, unit: 'MINUTES'); disableConcurrentBuilds(); buildDiscarder(logRotator(daysToKeepStr: '14')) }
@@ -119,11 +119,15 @@ case "${RELEASE_ACTION:-AUTO}" in
     AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
     DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
     ROLLBACK) args=rollback ;;
+    NEGATIVE_TESTS) args=negative ;;
     *) exit 1 ;;
 esac
 ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \\
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_HOSTS" \\
     "$STAGING_USER@192.168.64.24" "$args" |& tee reports/staging.log
+if [[ "$args" == negative ]]; then
+    grep -E '^\\|' reports/staging.log > reports/negative.md || true
+fi
 ''')
                         }
                     }

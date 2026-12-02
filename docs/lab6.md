@@ -48,12 +48,17 @@
 
 ## Негативные сценарии
 
-`deploy/negative-scenarios.sh` проверяет на staging четыре отказа: неверный тег,
-отсутствие `SESSION_SECRET`, неуспешный healthcheck и недоступный registry.
-Скрипт запускается под `root` на VM, сохраняет резервные копии `compose.yml`,
-`staging.env` и `staging.sh`, восстанавливает их при любом выходе и пишет таблицу
-результатов в `/home/app-server/lr6-negative-results.md`. Для healthcheck он
-временно подменяет проверку контейнера, затем возвращает рабочий образ и выполняет
-smoke-проверку. После прогона выполните `ROLLBACK` через Jenkins и убедитесь, что
-`/version` показывает последнюю принятую версию. Итоговая таблица должна содержать
-`PASS` для всех строк.
+В задаче `auctions` выберите **Build with Parameters → `RELEASE_ACTION=NEGATIVE_TESTS`**.
+Jenkins не собирает и не публикует образ, а запускает `deploy/negative-scenarios.sh`
+на staging. Проверяются четыре отказа: неверный тег, отсутствие `SESSION_SECRET`,
+неуспешный healthcheck и недоступный registry. Скрипт сохраняет резервные копии
+`compose.yml`, `staging.env` и `staging.sh` и восстанавливает их при любом выходе.
+Для healthcheck он временно подменяет проверку контейнера, затем возвращает рабочий
+образ и выполняет smoke-проверку.
+
+Результат виден в **Console Output** и в артефакте **`reports/negative.md`**.
+Сборка получает `FAILURE`, если хотя бы одна строка не `PASS` или изменился
+`accepted`. Скрипт также пишет таблицу в `/home/app-server/lr6-negative-results.md`.
+Файл `ssh-command.sh` должен разрешать команду `negative`, а скрипт — лежать в
+`/opt/auctions-lr6/negative-scenarios.sh`. После прогона выполните `ROLLBACK`
+через Jenkins и убедитесь, что `/version` показывает последнюю принятую версию.

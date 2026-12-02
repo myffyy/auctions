@@ -3,6 +3,7 @@ set -euo pipefail
 case "${SSH_ORIGINAL_COMMAND:-}" in
     status) exec sudo -n /opt/auctions-lr6/staging.sh status ;;
     rollback) exec sudo -n /opt/auctions-lr6/staging.sh rollback ;;
+    negative) exec sudo -n /opt/auctions-lr6/negative-scenarios.sh ;;
 esac
 pattern='^deploy ([0-9a-f]{40})( (sha256:[0-9a-f]{64}))?$'
 if [[ "${SSH_ORIGINAL_COMMAND:-}" =~ $pattern ]]; then
