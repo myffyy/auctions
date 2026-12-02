@@ -25,7 +25,7 @@ pipeline {
             }
         }
         stage('CI') {
-            when { expression { params.RELEASE_ACTION == 'AUTO' && !env.NEGATIVE_CASE } }
+            when { expression { params.RELEASE_ACTION == 'AUTO' } }
             stages {
         stage('Подготовка') {
             steps {
@@ -84,7 +84,7 @@ pipeline {
                     }
                 }
                 stage('Публикация') {
-                    when { expression { params.RELEASE_ACTION == 'AUTO' && !env.NEGATIVE_CASE } }
+                    when { expression { params.RELEASE_ACTION == 'AUTO' } }
                     steps {
                         withCredentials([usernamePassword(credentialsId: 'auctions-lr6-registry-push', usernameVariable: 'REG_USER', passwordVariable: 'REG_TOKEN')]) {
                             sh(label: 'Публикация Docker-образа в GHCR', script: '''#!/usr/bin/env bash
