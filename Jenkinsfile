@@ -1,7 +1,7 @@
 pipeline {
     agent { label 'auctions-ci' }
     parameters {
-        choice(name: 'RELEASE_ACTION', choices: ['AUTO', 'DEPLOY_TAG', 'ROLLBACK', 'NEGATIVE_TESTS'], description: 'Режим выпуска staging')
+        choice(name: 'RELEASE_ACTION', choices: ['AUTO', 'DEPLOY_TAG', 'ROLLBACK'], description: 'Режим выпуска staging')
         string(name: 'RELEASE_TAG', defaultValue: '', description: 'Полный SHA коммита для DEPLOY_TAG')
     }
     options { skipDefaultCheckout(); timestamps(); timeout(time: 90, unit: 'MINUTES'); disableConcurrentBuilds(); buildDiscarder(logRotator(daysToKeepStr: '14')) }
@@ -9,7 +9,12 @@ pipeline {
         stage('Режим выпуска') {
             steps {
                 deleteDir()
+                checkout scm
                 script {
+                    env.NEGATIVE_CASE = fileExists('.lr6-negative-case') ? readFile('.lr6-negative-case').trim() : ''
+                    if (env.NEGATIVE_CASE) {
+                        currentBuild.description = "Негативный сценарий: ${env.NEGATIVE_CASE}"
+                    }
                     if (params.RELEASE_ACTION != 'AUTO' && (env.CHANGE_ID || env.TAG_NAME)) {
                         error('Ручной выпуск запускается из сборки ветки, а не PR или Git-тега')
                     }
@@ -20,7 +25,7 @@ pipeline {
             }
         }
         stage('CI') {
-            when { expression { params.RELEASE_ACTION == 'AUTO' } }
+            when { expression { params.RELEASE_ACTION == 'AUTO' && !env.NEGATIVE_CASE } }
             stages {
         stage('Подготовка') {
             steps {
@@ -71,7 +76,7 @@ pipeline {
             when { allOf { not { changeRequest() }; not { buildingTag() } } }
             stages {
                 stage('Подтверждение выпуска') {
-                    when { expression { params.RELEASE_ACTION == 'AUTO' } }
+                    when { expression { params.RELEASE_ACTION == 'AUTO' && !env.NEGATIVE_CASE } }
                     steps {
                         timeout(time: 15, unit: 'MINUTES') {
                             input message: "Опубликовать и развернуть на staging образ из ветки ${env.BRANCH_NAME}?", ok: 'Выпустить'
@@ -79,7 +84,7 @@ pipeline {
                     }
                 }
                 stage('Публикация') {
-                    when { expression { params.RELEASE_ACTION == 'AUTO' } }
+                    when { expression { params.RELEASE_ACTION == 'AUTO' && !env.NEGATIVE_CASE } }
                     steps {
                         withCredentials([usernamePassword(credentialsId: 'auctions-lr6-registry-push', usernameVariable: 'REG_USER', passwordVariable: 'REG_TOKEN')]) {
                             sh(label: 'Публикация Docker-образа в GHCR', script: '''#!/usr/bin/env bash
@@ -115,19 +120,26 @@ printf '%s\\n' "$digest" > reports/release-digest.txt
                             sh(label: 'Выкладка на staging и проверка', script: '''#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p reports
-case "${RELEASE_ACTION:-AUTO}" in
-    AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
-    DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
-    ROLLBACK) args=rollback ;;
-    NEGATIVE_TESTS) args=negative ;;
-    *) exit 1 ;;
-esac
+if [[ -n "${NEGATIVE_CASE:-}" ]]; then
+    args="negative-demo $NEGATIVE_CASE"
+else
+    case "${RELEASE_ACTION:-AUTO}" in
+        AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
+        DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
+        ROLLBACK) args=rollback ;;
+        *) exit 1 ;;
+    esac
+fi
+set +e
 ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \\
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_HOSTS" \\
     "$STAGING_USER@192.168.64.24" "$args" |& tee reports/staging.log
-if [[ "$args" == negative ]]; then
+status=$?
+set -e
+if [[ "$args" == negative* ]]; then
     grep -E '^\\|' reports/staging.log > reports/negative.md || true
 fi
+exit "$status"
 ''')
                         }
                     }

@@ -48,17 +48,24 @@
 
 ## Негативные сценарии
 
-В задаче `auctions` выберите **Build with Parameters → `RELEASE_ACTION=NEGATIVE_TESTS`**.
-Jenkins не собирает и не публикует образ, а запускает `deploy/negative-scenarios.sh`
-на staging. Проверяются четыре отказа: неверный тег, отсутствие `SESSION_SECRET`,
-неуспешный healthcheck и недоступный registry. Скрипт сохраняет резервные копии
-`compose.yml`, `staging.env` и `staging.sh` и восстанавливает их при любом выходе.
-Для healthcheck он временно подменяет проверку контейнера, затем возвращает рабочий
-образ и выполняет smoke-проверку.
+Каждый отказ воспроизводится **отдельной веткой**. Файл `.lr6-negative-case`
+содержит имя сценария; Jenkins видит его, пропускает CI, публикацию и
+подтверждение, запускает на staging только нужную проверку и завершает сборку
+с `FAILURE`. В **Console Output** видно этап отказа и сообщение
+`ОЖИДАЕМЫЙ ОТКАЗ`. `main` и обычные ветки этот файл не содержат.
 
-Результат виден в **Console Output** и в артефакте **`reports/negative.md`**.
-Сборка получает `FAILURE`, если хотя бы одна строка не `PASS` или изменился
-`accepted`. Скрипт также пишет таблицу в `/home/app-server/lr6-negative-results.md`.
-Файл `ssh-command.sh` должен разрешать команду `negative`, а скрипт — лежать в
-`/opt/auctions-lr6/negative-scenarios.sh`. После прогона выполните `ROLLBACK`
-через Jenkins и убедитесь, что `/version` показывает последнюю принятую версию.
+| Ветка | Что показывает |
+| --- | --- |
+| `demo/lr6-negative-bad-tag` | неверный тег отклоняется до изменений |
+| `demo/lr6-negative-missing-env` | без `SESSION_SECRET` Compose не стартует |
+| `demo/lr6-negative-healthcheck` | контейнер не проходит healthcheck |
+| `demo/lr6-negative-unavailable-registry` | образ не скачивается из недоступного registry |
+
+Скрипт `deploy/negative-scenarios.sh` сохраняет резервные копии `compose.yml`,
+`staging.env` и `staging.sh`, восстанавливает их при любом выходе и сверяет, что
+`accepted` не изменился. Для healthcheck он временно подменяет проверку, затем
+возвращает рабочий образ. Таблица также сохраняется в артефакте
+`reports/negative.md`. На VM под `root` должны быть установлены
+`/opt/auctions-lr6/negative-scenarios.sh` и обновлённый `/opt/auctions-lr6/ssh-command.sh`.
+После демонстрации выполните `ROLLBACK` через Jenkins и убедитесь, что `/version`
+показывает последнюю принятую версию.
