@@ -5,6 +5,10 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 unset APP_IMAGE COMPOSE_FILE COMPOSE_PROJECT_NAME
 export COMPOSE_DISABLE_ENV_FILE=1 DOCKER_CONFIG="$PWD/registry-auth"
 repo=ghcr.io/myffyy/auctions
+if [[ "${1:-}" == negative ]]; then
+    shift
+    exec /opt/auctions-lr6/negative-scenarios.sh "$@"
+fi
 if [[ $# == 1 && "$1" == status ]]; then
     docker info --format 'Docker server: {{.ServerVersion}}'
     exit
