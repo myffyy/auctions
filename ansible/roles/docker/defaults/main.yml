@@ -1,0 +1,4 @@
+---
+docker_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+docker_keyring: /etc/apt/keyrings/docker.asc
+docker_remove_conflicts: true

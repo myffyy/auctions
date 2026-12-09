@@ -1,0 +1,9 @@
+---
+app_dir: "/opt/auctions-{{ env_name }}"
+app_config_dir: "/etc/auctions-{{ env_name }}"
+app_data_dir: "/var/lib/auctions-{{ env_name }}"
+app_env_file: "{{ app_config_dir }}/app.env"
+app_compose_file: "{{ app_dir }}/compose.yml"
+app_service_name: "auctions-{{ env_name }}"
+app_registry: ghcr.io
+app_wait_timeout: 180

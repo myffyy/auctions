@@ -1,0 +1,39 @@
+---
+# Первый запуск на чистой Debian-машине.
+# Пример: ansible-playbook -i inventories/staging/hosts.yml playbooks/bootstrap.yml -u root -k
+# Для пользователя с sudo используйте -u <user> -k -K.
+- name: Bootstrap a clean Debian host
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install Python and base administration packages
+      ansible.builtin.raw: >-
+        apt-get update &&
+        DEBIAN_FRONTEND=noninteractive apt-get install -y
+        python3 sudo ca-certificates openssh-server
+      changed_when: false
+
+    - name: Ensure automation user exists
+      ansible.builtin.user:
+        name: "{{ common_ansible_user }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    - name: Install automation public key
+      ansible.posix.authorized_key:
+        user: "{{ common_ansible_user }}"
+        key: "{{ lookup('file', playbook_dir + '/../files/authorized_keys/ansible.pub') }}"
+        state: present
+        exclusive: true
+
+    - name: Allow passwordless sudo for the automation account
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/90-ansible
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          {{ common_ansible_user }} ALL=(ALL) NOPASSWD: ALL
+        validate: /usr/sbin/visudo -cf %s

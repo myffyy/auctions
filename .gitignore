@@ -37,3 +37,16 @@ backups/
 
 # Локальные секреты CI
 /ci/.secrets/
+
+# Локальное окружение и кэш Ansible
+/.venv-infra/
+/ansible/collections/
+/ansible/.cache/
+/ansible/retry_files/
+/ansible/.ansible/
+/ansible/*.log
+/ansible/*.retry
+/ansible/.vault-pass
+/ansible/vault-pass
+/ansible/*.vault-pass
+

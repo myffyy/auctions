@@ -1,0 +1,43 @@
+---
+- name: Ensure apt cache is current
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ node_name }}"
+
+- name: Ensure auctions group exists
+  ansible.builtin.group:
+    name: "{{ common_auctions_user }}"
+    gid: "{{ common_auctions_gid }}"
+    system: true
+
+- name: Ensure auctions system user exists
+  ansible.builtin.user:
+    name: "{{ common_auctions_user }}"
+    uid: "{{ common_auctions_uid }}"
+    group: "{{ common_auctions_user }}"
+    home: "/var/lib/{{ common_auctions_user }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: true
+    state: present
+
+- name: Ensure service data directory has restricted permissions
+  ansible.builtin.file:
+    path: "/var/lib/{{ common_auctions_user }}"
+    state: directory
+    owner: "{{ common_auctions_user }}"
+    group: "{{ common_auctions_user }}"
+    mode: "0750"

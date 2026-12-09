@@ -1,0 +1,42 @@
+---
+- name: Ensure ansible user .ssh directory exists
+  ansible.builtin.file:
+    path: "/home/{{ common_ansible_user }}/.ssh"
+    state: directory
+    owner: "{{ common_ansible_user }}"
+    group: "{{ common_ansible_user }}"
+    mode: "0700"
+
+- name: Install the automation public key
+  ansible.posix.authorized_key:
+    user: "{{ common_ansible_user }}"
+    key: "{{ lookup('file', playbook_dir + '/../files/authorized_keys/ansible.pub') }}"
+    state: present
+    exclusive: true
+    manage_dir: true
+
+- name: Allow passwordless sudo only for the automation account
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-ansible
+    owner: root
+    group: root
+    mode: "0440"
+    content: |
+      {{ common_ansible_user }} ALL=(ALL) NOPASSWD: ALL
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Install SSH hardening drop-in
+  ansible.builtin.template:
+    src: 00-auctions-lr7.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-auctions-lr7.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload SSH
+
+- name: Ensure SSH service is enabled
+  ansible.builtin.service:
+    name: ssh
+    state: started
+    enabled: true

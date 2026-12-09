@@ -1,0 +1,144 @@
+---
+- name: Validate required application variables
+  ansible.builtin.assert:
+    that:
+      - env_name is defined
+      - compose_project is defined
+      - app_image is defined
+      - app_revision is defined
+      - app_port is defined
+      - db_user is defined
+      - db_name is defined
+      - vault_postgres_password is defined
+      - vault_session_secret is defined
+      - vault_admin_password is defined
+      - vault_registry_token is defined
+    fail_msg: "Не заданы обязательные переменные приложения или секреты vault."
+    quiet: true
+
+- name: Ensure application directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ app_dir }}", owner: root, group: root, mode: "0755"}
+    - {path: "{{ app_config_dir }}", owner: root, group: root, mode: "0750"}
+    - {path: "{{ app_data_dir }}", owner: "{{ common_auctions_user }}", group: "{{ common_auctions_user }}", mode: "0750"}
+
+- name: Install application environment file
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: "{{ app_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Link environment file into the Compose project
+  ansible.builtin.file:
+    src: "{{ app_env_file }}"
+    dest: "{{ app_dir }}/app.env"
+    state: link
+    force: true
+
+- name: Install Compose definition
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ app_compose_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Authenticate to the image registry
+  community.docker.docker_login:
+    registry: "{{ app_registry }}"
+    username: "{{ registry_username }}"
+    password: "{{ vault_registry_token }}"
+    reauthorize: false
+  no_log: true
+  changed_when: false
+
+- name: Pull the pinned application image
+  community.docker.docker_image:
+    name: "{{ app_image }}"
+    source: pull
+    force_source: false
+  changed_when: false
+
+- name: Pull the pinned PostgreSQL image
+  community.docker.docker_image:
+    name: "{{ postgres_image }}"
+    source: pull
+    force_source: false
+  changed_when: false
+
+- name: Ensure the database service is running
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    project_name: "{{ compose_project }}"
+    files:
+      - compose.yml
+    env_files:
+      - app.env
+    services:
+      - db
+    dependencies: false
+    state: present
+    pull: never
+    wait: true
+    wait_timeout: "{{ app_wait_timeout }}"
+    remove_orphans: true
+
+- name: Apply database migrations
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --env-file
+      - "{{ app_env_file }}"
+      - -f
+      - "{{ app_compose_file }}"
+      - run
+      - --rm
+      - --no-deps
+      - migrate
+  changed_when: false
+
+- name: Ensure the application service is running
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    project_name: "{{ compose_project }}"
+    files:
+      - compose.yml
+    env_files:
+      - app.env
+    services:
+      - app
+    dependencies: false
+    state: present
+    pull: never
+    wait: true
+    wait_timeout: "{{ app_wait_timeout }}"
+    remove_orphans: true
+
+- name: Install application systemd unit
+  ansible.builtin.template:
+    src: auctions.service.j2
+    dest: "/etc/systemd/system/{{ app_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart auctions service
+
+- name: Reload systemd units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Enable and start the application service
+  ansible.builtin.systemd_service:
+    name: "{{ app_service_name }}"
+    state: started
+    enabled: true

@@ -1,0 +1,164 @@
+---
+- name: Validate verification variables
+  ansible.builtin.assert:
+    that:
+      - app_port is defined
+      - compose_project is defined
+      - app_revision is defined
+      - vault_admin_password is defined
+    fail_msg: "Не заданы переменные, необходимые для приёмки."
+    quiet: true
+
+- name: Wait for the application health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/health"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_health_response
+  retries: 20
+  delay: 3
+  until: verify_health_response.status == 200
+
+- name: Verify the health response
+  ansible.builtin.assert:
+    that:
+      - verify_health_response.json.status | default('') == 'ok'
+    fail_msg: "Приложение вернуло неожиданный ответ /health."
+
+- name: Read the running application revision
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/version"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_version_response
+
+- name: Verify the running revision
+  ansible.builtin.assert:
+    that:
+      - verify_version_response.json.revision | default('') == app_revision
+    fail_msg: "Опубликованная ревизия не совпадает с ожидаемой."
+
+- name: Verify administrator login through the real database
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/auth/login"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ admin_username }}"
+      password: "{{ vault_admin_password }}"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_login_response
+  no_log: true
+
+- name: Verify the login response
+  ansible.builtin.assert:
+    that:
+      - verify_login_response.json.username | default('') == admin_username
+    fail_msg: "Контрольный администратор не смог войти в приложение."
+  no_log: true
+
+- name: Read database container state
+  community.docker.docker_container_info:
+    name: "{{ compose_project }}-db-1"
+  register: verify_db_container
+
+- name: Read application container state
+  community.docker.docker_container_info:
+    name: "{{ compose_project }}-app-1"
+  register: verify_app_container
+
+- name: Verify container health and process identity
+  ansible.builtin.assert:
+    that:
+      - verify_db_container.container.State.Health.Status == 'healthy'
+      - verify_db_container.container.Config.User == '70:70'
+      - verify_app_container.container.State.Health.Status == 'healthy'
+      - verify_app_container.container.Config.User == '10001:10001'
+    fail_msg: "Состояние контейнеров не соответствует требованиям."
+
+- name: Verify the managed application parameter
+  ansible.builtin.assert:
+    that:
+      - ("COMMISSION_RATE=" ~ commission_rate) in verify_app_container.container.Config.Env
+    fail_msg: "Действующее значение COMMISSION_RATE отличается от управляемого."
+
+- name: Read systemd service state  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl is-active {{ verify_app_service_name }}
+  register: verify_service_state
+  changed_when: false
+
+- name: Verify systemd service is active
+  ansible.builtin.assert:
+    that:
+      - verify_service_state.stdout == 'active'
+    fail_msg: "Сервис {{ verify_app_service_name }} не активен."
+
+- name: Read listening TCP sockets
+  ansible.builtin.command: ss -ltnH
+  register: verify_listening_sockets
+  changed_when: false
+
+- name: Verify only the expected application port is published
+  ansible.builtin.assert:
+    that:
+      - "'0.0.0.0:' ~ app_port not in verify_listening_sockets.stdout"
+      - "'[::]:' ~ app_port not in verify_listening_sockets.stdout"
+      - "'127.0.0.1:' ~ app_port in verify_listening_sockets.stdout"
+      - "':5432' not in verify_listening_sockets.stdout"
+    fail_msg: "Обнаружен лишний или неверно привязанный сетевой порт."
+
+- name: Read firewall state
+  ansible.builtin.command: ufw status verbose
+  register: verify_firewall_state
+  changed_when: false
+
+- name: Verify firewall policy
+  ansible.builtin.assert:
+    that:
+      - "'Status: active' in verify_firewall_state.stdout"
+      - "'Default: deny (incoming)' in verify_firewall_state.stdout"
+      - "'5432' not in verify_firewall_state.stdout"
+    fail_msg: "Политика firewall не соответствует требованиям."
+
+- name: Read effective SSH configuration
+  ansible.builtin.command: sshd -T
+  register: verify_ssh_effective
+  changed_when: false
+
+- name: Verify SSH hardening
+  ansible.builtin.assert:
+    that:
+      - "'permitrootlogin no' in verify_ssh_effective.stdout"
+      - "'passwordauthentication no' in verify_ssh_effective.stdout"
+      - "'allowusers ansible' in verify_ssh_effective.stdout"
+    fail_msg: "SSH-конфигурация не соответствует требованиям."
+
+- name: Read application environment permissions
+  ansible.builtin.stat:
+    path: "{{ verify_app_env_file }}"
+  register: verify_env_file_stat
+
+- name: Read authorized_keys permissions
+  ansible.builtin.stat:
+    path: "/home/{{ common_ansible_user }}/.ssh/authorized_keys"
+  register: verify_authorized_keys_stat
+
+- name: Verify restricted file permissions
+  ansible.builtin.assert:
+    that:
+      - verify_env_file_stat.stat.mode == '0600'
+      - verify_env_file_stat.stat.pw_name == 'root'
+      - verify_authorized_keys_stat.stat.mode == '0600'
+      - verify_authorized_keys_stat.stat.pw_name == common_ansible_user
+    fail_msg: "Права на конфигурационные или SSH-файлы не соответствуют требованиям."
+
+- name: Report successful verification
+  ansible.builtin.debug:
+    msg:
+      - "Проверка {{ env_name }} пройдена"
+      - "Ревизия: {{ app_revision }}"
+      - "Health: http://127.0.0.1:{{ app_port }}/health"

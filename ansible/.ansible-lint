@@ -1,0 +1,8 @@
+profile: production
+exclude_paths:
+  - collections/
+  - .cache/
+  - .venv-infra/
+  - inventories/*/group_vars/all/vault.yml
+  - .ansible-lint
+  - .yamllint

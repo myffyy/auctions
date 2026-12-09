@@ -1,0 +1,24 @@
+[Unit]
+Description=Auctions {{ env_name }}
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ app_dir }}
+Environment=COMPOSE_PROJECT_NAME={{ compose_project }}
+ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} config --quiet
+ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} up -d --wait --wait-timeout {{ app_wait_timeout }} --pull never db
+ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} run --rm --no-deps migrate
+ExecStart=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} up -d --wait --wait-timeout {{ app_wait_timeout }} --pull never db app
+ExecStop=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} down
+TimeoutStartSec=300
+TimeoutStopSec=180
+KillMode=none
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
