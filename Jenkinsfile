@@ -68,7 +68,8 @@ pipeline {
             }
         }
         stage('CD') {
-            when { allOf { not { changeRequest() }; not { buildingTag() } } }
+            // Ветки feature/* выполняют только CI. Релиз и staging-деплой — только из main.
+            when { allOf { not { changeRequest() }; not { buildingTag() }; branch 'main' } }
             stages {
                 stage('Подтверждение выпуска') {
                     when { expression { params.RELEASE_ACTION == 'AUTO' } }

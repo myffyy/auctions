@@ -160,9 +160,14 @@ make infra-idempotence ENV=staging
 ## Обязательное согласование
 
 Изменения `ansible/**` и `Jenkinsfile.infra` защищены `.github/CODEOWNERS`.
-Перед применением Jenkins-пайплайн требует `input` от `myffy` или `nast2007`.
-Production-применение разрешено только из `main`; staging можно применять из
-доверенной ветки. Параллельные запуски запрещены.
+На каждом PR GitHub Actions выполняет обязательный `infra-lint`:
+`ansible-lint`, `yamllint`, `--syntax-check` и проверку отсутствия открытых
+секретов. Это не требует доступа к VM.
+
+Применение Ansible (`DEPLOY`) не выполняется на PR. Оно запускается отдельным
+Jenkins-job `auctions-infra` только из `main`, после `input` от `myffy` или
+`nast2007`. Параллельные запуски запрещены. Feature-ветки не деплоят
+инфраструктуру.
 
 ## Ограничения
 
