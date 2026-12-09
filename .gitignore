@@ -46,4 +46,7 @@ backups/
 /ansible/.ansible/
 /ansible/*.log
 /ansible/*.retry
+/ansible/.vault-pass
+/ansible/vault-pass
+/ansible/*.vault-pass
 
