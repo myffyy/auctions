@@ -1,0 +1,14 @@
+name: Gate target test
+on:
+  pull_request_target:
+    branches: [gate-test-base]
+permissions:
+  statuses: read
+jobs:
+  gate-target-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check event
+        run: |
+          echo "pull_request_target works"
+          echo "${{ github.event.pull_request.head.sha }}"
