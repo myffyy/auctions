@@ -1,0 +1,6 @@
+---
+common_timezone: Europe/Moscow
+common_ansible_user: ansible
+common_auctions_user: auctions
+common_auctions_uid: 10001
+common_auctions_gid: 10001

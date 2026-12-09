@@ -1,0 +1,11 @@
+---
+- name: Provision auctions application hosts
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - common
+    - ssh
+    - firewall
+    - docker
+    - app

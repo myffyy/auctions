@@ -17,6 +17,27 @@
 
 В Jenkinsfile предусмотрены отдельная PostgreSQL на случайном локальном порту, `make quality`, тесты и контрольные мутации, миграции, backup, SAST, Gitleaks, анализ lock-файла, контейнерный цикл, сборка и сканирование образа. Для локального запуска новых проверок: `make docker-lint-check`, `make secrets-check`, `make dependencies-check`, `make image-check IMAGE=имя:тег`. Для сканеров необходимы Docker и доступ к базам уязвимостей. Отчёты находятся в `reports/`; значения секретов в отчёте Gitleaks редактируются.
 
+## ЛР7: отдельный инфраструктурный pipeline
+
+Создайте в Jenkins отдельное задание с именем `auctions-infra` и сценарием
+`Jenkinsfile.infra`. Оно не участвует в обычной сборке приложения. Параметры:
+`ENVIRONMENT` (`staging`/`production`) и `ACTION` (`VERIFY`/`DEPLOY`).
+Перед применением задание требует подтверждение `myffy` или `nast2007`.
+Production разрешён только из `main`.
+
+Добавьте credentials:
+
+| ID | Тип | Назначение |
+| --- | --- | --- |
+| `auctions-lr7-vault-password` | Secret text | пароль Ansible Vault |
+| `auctions-lr7-ssh-key` | SSH Username with private key | ключ пользователя `ansible` |
+
+Публичные host key узлов закреплены в `ansible/known_hosts`; отдельный credential
+для них не нужен. Pipeline выполняет `make infra-setup`, `make infra-lint`,
+применение, `make infra-verify` и `make infra-idempotence`, затем архивирует
+`reports/infra-*.log`. Секреты не выводятся: Ansible-задачи с паролями помечены
+`no_log`, vault-пароль создаётся во временном файле и удаляется в `finally`.
+
 ## Оставшиеся условия внедрения
 
 Текущая конфигурация **не является обязательным барьером**: локальный Jenkins недоступен из интернета для webhook, передача результатов Jenkins требует запуска сервиса status-relay с отдельным ограниченным токеном GitHub, а CODEOWNERS начнёт действовать после включения файла в основную ветку. Registry требует отдельный пароль из `ci/.secrets/registry-password` и ограничен loopback. Для публикации нужен доверенный отдельный агент. Секреты из `ci/.secrets/` не добавляются в Git. Не предоставляйте публикационные credentials заданиям PR: изменяемый Jenkinsfile может их раскрыть.

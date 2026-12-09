@@ -1,0 +1,127 @@
+pipeline {
+    agent { label 'auctions-ci' }
+    parameters {
+        choice(name: 'ENVIRONMENT', choices: ['staging', 'production'], description: 'Целевое окружение')
+        choice(name: 'ACTION', choices: ['VERIFY', 'DEPLOY'], description: 'Только проверка или применение с проверкой')
+    }
+    options {
+        skipDefaultCheckout()
+        timestamps()
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(daysToKeepStr: '14'))
+    }
+    stages {
+        stage('Подготовка') {
+            steps {
+                checkout scm
+                sh(label: 'Подготовка Ansible', script: 'make infra-setup')
+            }
+        }
+        stage('Проверка инфраструктурного кода') {
+            steps {
+                sh(label: 'Ansible lint и syntax-check', script: 'make infra-lint')
+            }
+        }
+        stage('Согласование') {
+            when {
+                allOf {
+                    expression { params.ACTION == 'DEPLOY' }
+                    not { changeRequest() }
+                    anyOf {
+                        expression { params.ENVIRONMENT == 'staging' }
+                        expression { env.BRANCH_NAME == 'main' }
+                    }
+                }
+            }
+            steps {
+                timeout(time: 15, unit: 'MINUTES') {
+                    input(
+                        message: "Применить инфраструктуру ${params.ENVIRONMENT}?",
+                        ok: 'Применить',
+                        submitter: 'myffy,nast2007',
+                        submitterParameter: 'APPROVED_BY'
+                    )
+                }
+            }
+        }
+        stage('Применение') {
+            when {
+                allOf {
+                    expression { params.ACTION == 'DEPLOY' }
+                    not { changeRequest() }
+                    anyOf {
+                        expression { params.ENVIRONMENT == 'staging' }
+                        expression { env.BRANCH_NAME == 'main' }
+                    }
+                }
+            }
+            steps {
+                withInfraCredentials {
+                    sh(label: 'Применение Ansible', script: '''
+                        set -euo pipefail
+                        make infra-deploy ENV="${ENVIRONMENT}"
+                    ''')
+                }
+            }
+        }
+        stage('Приёмка') {
+            when {
+                not { changeRequest() }
+            }
+            steps {
+                withInfraCredentials {
+                    sh(label: 'Проверка приложения и хоста', script: '''
+                        set -euo pipefail
+                        make infra-verify ENV="${ENVIRONMENT}"
+                    ''')
+                }
+            }
+        }
+        stage('Идемпотентность') {
+            when {
+                allOf {
+                    expression { params.ACTION == 'DEPLOY' }
+                    not { changeRequest() }
+                }
+            }
+            steps {
+                withInfraCredentials {
+                    sh(label: 'Повторный запуск без изменений', script: '''
+                        set -euo pipefail
+                        make infra-idempotence ENV="${ENVIRONMENT}"
+                    ''')
+                }
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts(artifacts: 'reports/infra-*.log', allowEmptyArchive: true)
+        }
+    }
+}
+
+def withInfraCredentials(Closure body) {
+    withCredentials([
+        string(credentialsId: 'auctions-lr7-vault-password', variable: 'VAULT_PASSWORD'),
+        sshUserPrivateKey(credentialsId: 'auctions-lr7-ssh-key', keyFileVariable: 'INFRA_KEY', usernameVariable: 'INFRA_USER')
+    ]) {
+        withEnv([
+            "ANSIBLE_VAULT_PASSWORD_FILE=${WORKSPACE}/reports/.vault-pass",
+            "ANSIBLE_PRIVATE_KEY_FILE=${INFRA_KEY}"
+        ]) {
+            sh(label: 'Подготовить временный vault-пароль', script: '''
+                set -euo pipefail
+                mkdir -p reports
+                printf '%s' "$VAULT_PASSWORD" > reports/.vault-pass
+                chmod 600 reports/.vault-pass
+            ''')
+            try {
+                body()
+            } finally {
+                sh(label: 'Удалить временный vault-пароль', script: 'rm -f reports/.vault-pass')
+            }
+        }
+    }
+}

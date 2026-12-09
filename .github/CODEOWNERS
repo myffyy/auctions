@@ -8,6 +8,8 @@
 /Dockerfile @myffy @nast2007
 /.github/ @myffy @nast2007
 /ci/ @myffy @nast2007
+/ansible/ @myffy @nast2007
+/Jenkinsfile.infra @myffy @nast2007
 /migrations/ @myffy @nast2007
 /.tool-versions @myffy @nast2007
 /.python-version @myffy @nast2007

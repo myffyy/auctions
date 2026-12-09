@@ -346,6 +346,25 @@ erDiagram
 - изменения в `pyproject.toml`, `uv.lock`, `Makefile`, миграциях, `.gitignore` и `.env.example` требуют отдельной внимательной проверки;
 - изменение считается готовым, когда код, тесты и документация согласованы, а обязательные проверки проходят успешно.
 
+## Инфраструктура как код (ЛР7)
+
+Два окружения — staging и production — настраиваются Ansible из каталога
+[ansible/](ansible/README.md). Секреты хранятся только в Ansible Vault, пароль
+vault и SSH-ключ автоматизации находятся вне репозитория.
+
+```bash
+make infra-setup
+make infra-lint
+make infra-deploy ENV=staging
+make infra-verify ENV=staging
+make infra-idempotence ENV=staging
+make infra-check ENV=staging
+```
+
+Результаты и схема проверки: [документация ЛР7](docs/lab7.md). Отдельный
+Jenkins-пайплайн — [Jenkinsfile.infra](Jenkinsfile.infra), lint на PR —
+[.github/workflows/infra.yml](.github/workflows/infra.yml).
+
 ## Документация
 
 Подробное назначение системы, пользовательские сценарии, модель данных, связи и основные ограничения приведены в [техническом задании](docs/technical-specification.md).

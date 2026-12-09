@@ -1,4 +1,5 @@
-.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter
+.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter \
+	infra-setup infra-lint infra-deploy infra-verify infra-idempotence infra-check infra-vault-edit
 
 export BACKUP_FILE
 
@@ -96,3 +97,44 @@ image-check:
 
 secrets-check:
 	python3 scripts/check_secrets.py
+
+# Infrastructure as code. Секреты хранятся только в Ansible Vault.
+ENV ?= staging
+INFRA_ENV ?= $(ENV)
+INFRA_DIR := ansible
+INFRA_VENV := .venv-infra
+INFRA_PYTHON := $(INFRA_VENV)/bin/python
+INFRA_ANSIBLE := $(INFRA_VENV)/bin/ansible-playbook
+INFRA_VAULT_PASSWORD_FILE ?= $(HOME)/.config/auctions/lr7-vault-pass
+export ANSIBLE_VAULT_PASSWORD_FILE ?= $(INFRA_VAULT_PASSWORD_FILE)
+export ANSIBLE_PRIVATE_KEY_FILE ?= $(HOME)/.ssh/auctions-lr7-ansible
+
+infra-setup:
+	uv venv --python 3.12 $(INFRA_VENV)
+	uv pip install --python $(INFRA_PYTHON) -r $(INFRA_DIR)/requirements.txt
+	cd $(INFRA_DIR) && SSL_CERT_FILE=$$(../$(INFRA_PYTHON) -m certifi) ../$(INFRA_VENV)/bin/ansible-galaxy collection install -r requirements.yml -p ./collections
+
+infra-lint:
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-lint
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/yamllint .
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml --syntax-check playbooks/bootstrap.yml
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml --syntax-check playbooks/site.yml
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml --syntax-check playbooks/verify.yml
+
+infra-deploy:
+	@mkdir -p reports
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-deploy-$(INFRA_ENV).log'
+
+infra-verify:
+	@mkdir -p reports
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/verify.yml 2>&1 | tee ../reports/infra-verify-$(INFRA_ENV).log'
+
+infra-idempotence:
+	@mkdir -p reports
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-idempotence-$(INFRA_ENV).log'
+	$(INFRA_PYTHON) $(INFRA_DIR)/scripts/check_idempotence.py reports/infra-idempotence-$(INFRA_ENV).log
+
+infra-check: infra-deploy infra-verify infra-idempotence
+
+infra-vault-edit:
+	cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-vault edit inventories/$(INFRA_ENV)/group_vars/all/vault.yml

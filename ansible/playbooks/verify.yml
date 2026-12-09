@@ -1,0 +1,7 @@
+---
+- name: Verify auctions application hosts
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - verify

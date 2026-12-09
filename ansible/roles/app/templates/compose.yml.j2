@@ -1,0 +1,102 @@
+name: {{ compose_project }}
+
+x-app-environment: &app-environment
+  DATABASE_URL: "${DATABASE_URL:?required}"
+  APP_HOST: "0.0.0.0"
+  APP_PORT: "8000"
+  LOG_LEVEL: "${LOG_LEVEL:?required}"
+  COMMISSION_RATE: "${COMMISSION_RATE:?required}"
+  SESSION_SECRET: "${SESSION_SECRET:?required}"
+  ADMIN_LAST_NAME: "${ADMIN_LAST_NAME:?required}"
+  ADMIN_FIRST_NAME: "${ADMIN_FIRST_NAME:?required}"
+  ADMIN_MIDDLE_NAME: "${ADMIN_MIDDLE_NAME:?required}"
+  ADMIN_USERNAME: "${ADMIN_USERNAME:?required}"
+  ADMIN_PASSWORD: "${ADMIN_PASSWORD:?required}"
+
+services:
+  db:
+    image: "{{ postgres_image }}"
+    user: "70:70"
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:?required}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?required}"
+      POSTGRES_DB: "${POSTGRES_DB:?required}"
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          cpus: "{{ db_cpu_limit }}"
+          memory: {{ db_memory_limit }}
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  migrate:
+    profiles: ["migrate"]
+    image: "{{ app_image }}"
+    user: "10001:10001"
+    environment: *app-environment
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  app:
+    image: "{{ app_image }}"
+    user: "10001:10001"
+    environment: *app-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:{{ app_port }}:8000"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)\""]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "{{ app_cpu_limit }}"
+          memory: {{ app_memory_limit }}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+networks:
+  backend:

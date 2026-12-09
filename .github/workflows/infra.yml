@@ -1,0 +1,38 @@
+name: Infrastructure lint
+
+on:
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "Jenkinsfile.infra"
+      - ".github/workflows/infra.yml"
+      - ".github/CODEOWNERS"
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+      - "Jenkinsfile.infra"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  infra-lint:
+    name: infra-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Установить uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: "0.10.7"
+      - name: Подготовить Ansible
+        run: make infra-setup
+      - name: Проверить инфраструктурный код
+        run: make infra-lint
