@@ -106,11 +106,15 @@ INFRA_VENV := .venv-infra
 INFRA_PYTHON := $(INFRA_VENV)/bin/python
 INFRA_ANSIBLE := $(INFRA_VENV)/bin/ansible-playbook
 INFRA_VAULT_PASSWORD_FILE ?= $(HOME)/.config/auctions/lr7-vault-pass
+ifneq ($(wildcard $(INFRA_VAULT_PASSWORD_FILE)),)
 export ANSIBLE_VAULT_PASSWORD_FILE ?= $(INFRA_VAULT_PASSWORD_FILE)
+endif
+ifneq ($(wildcard $(HOME)/.ssh/auctions-lr7-ansible),)
 export ANSIBLE_PRIVATE_KEY_FILE ?= $(HOME)/.ssh/auctions-lr7-ansible
+endif
 
 infra-setup:
-	uv venv --python 3.12 $(INFRA_VENV)
+	uv venv --clear --python 3.12 $(INFRA_VENV)
 	uv pip install --python $(INFRA_PYTHON) -r $(INFRA_DIR)/requirements.txt
 	cd $(INFRA_DIR) && SSL_CERT_FILE=$$(../$(INFRA_PYTHON) -m certifi) ../$(INFRA_VENV)/bin/ansible-galaxy collection install -r requirements.yml -p ./collections
 
