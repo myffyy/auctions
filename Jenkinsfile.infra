@@ -11,6 +11,10 @@ pipeline {
         disableConcurrentBuilds()
         buildDiscarder(logRotator(daysToKeepStr: '14'))
     }
+    environment {
+        // У standalone Pipeline из SCM BRANCH_NAME отсутствует; job закреплён на main.
+        INFRA_BRANCH = "${env.BRANCH_NAME ?: 'main'}"
+    }
     stages {
         stage('Подготовка') {
             steps {
@@ -28,7 +32,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
-                    expression { env.BRANCH_NAME == 'main' }
+                    expression { env.INFRA_BRANCH == 'main' }
                 }
             }
             steps {
@@ -47,7 +51,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
-                    expression { env.BRANCH_NAME == 'main' }
+                    expression { env.INFRA_BRANCH == 'main' }
                 }
             }
             steps {
@@ -77,7 +81,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
-                    expression { env.BRANCH_NAME == 'main' }
+                    expression { env.INFRA_BRANCH == 'main' }
                 }
             }
             steps {
