@@ -28,10 +28,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
-                    anyOf {
-                        expression { params.ENVIRONMENT == 'staging' }
-                        expression { env.BRANCH_NAME == 'main' }
-                    }
+                    expression { env.BRANCH_NAME == 'main' }
                 }
             }
             steps {
@@ -50,10 +47,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
-                    anyOf {
-                        expression { params.ENVIRONMENT == 'staging' }
-                        expression { env.BRANCH_NAME == 'main' }
-                    }
+                    expression { env.BRANCH_NAME == 'main' }
                 }
             }
             steps {
@@ -83,6 +77,7 @@ pipeline {
                 allOf {
                     expression { params.ACTION == 'DEPLOY' }
                     not { changeRequest() }
+                    expression { env.BRANCH_NAME == 'main' }
                 }
             }
             steps {

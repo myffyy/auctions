@@ -2,16 +2,8 @@ name: Infrastructure lint
 
 on:
   pull_request:
-    paths:
-      - "ansible/**"
-      - "Jenkinsfile.infra"
-      - ".github/workflows/infra.yml"
-      - ".github/CODEOWNERS"
   push:
     branches: [main]
-    paths:
-      - "ansible/**"
-      - "Jenkinsfile.infra"
   workflow_dispatch:
 
 permissions:

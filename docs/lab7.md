@@ -136,10 +136,13 @@ make infra-idempotence ENV=staging
 
 ## 9. CD и согласование
 
-- GitHub Actions `.github/workflows/infra.yml` выполняет `make infra-lint` на PR.
+- GitHub Actions `.github/workflows/infra.yml` выполняет обязательный
+  `make infra-lint` на каждом PR; результат входит в required checks.
 - Отдельный Jenkins-пайплайн `Jenkinsfile.infra` выполняет lint, обязательное
   подтверждение, применение, приёмку и повторный запуск без изменений.
-- Production применяется только из `main`; staging — из доверенной ветки.
+- Применение staging и production разрешено только из `main`.
+- CD в обычном `Jenkinsfile` также разрешён только для `main`; feature-ветки
+  выполняют только CI и не деплоят в LR6 staging.
 - Одновременные сборки запрещены.
 - Изменения `ansible/**` и `Jenkinsfile.infra` защищены `.github/CODEOWNERS`.
 - Перед применением Jenkins запрашивает `input` у `myffy` или `nast2007`.
