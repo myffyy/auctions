@@ -4,8 +4,13 @@
   become: true
   gather_facts: true
   roles:
-    - common
-    - ssh
-    - firewall
-    - docker
-    - app
+    - role: common
+      tags: [common]
+    - role: ssh
+      tags: [ssh]
+    - role: firewall
+      tags: [firewall]
+    - role: docker
+      tags: [docker]
+    - role: app
+      tags: [app]
