@@ -101,6 +101,14 @@ cd ansible
   playbooks/verify.yml --tags verify
 ```
 
+Готовый скрипт только для Docker:
+
+```bash
+ansible/scripts/run-docker-tag.sh staging
+ansible/scripts/run-docker-tag.sh staging --list-tasks
+ansible/scripts/run-docker-tag.sh production --check
+```
+
 Не запускайте `app` отдельно на чистой машине: ей нужны пользователь,
 Docker и базовые пакеты из `common`/`docker`.
 
