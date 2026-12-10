@@ -75,6 +75,35 @@ ANSIBLE_VAULT_PASSWORD_FILE=~/.config/auctions/lr7-vault-pass \
 make infra-vault-edit ENV=staging
 ```
 
+## Запуск отдельной роли
+
+Роли размечены тегами: `common`, `ssh`, `firewall`, `docker`, `app`, `verify`.
+
+Только Docker:
+
+```bash
+cd ansible
+../.venv-infra/bin/ansible-playbook -i inventories/staging/hosts.yml \
+  playbooks/site.yml --tags docker
+```
+
+Приложение вместе с обязательными зависимостями:
+
+```bash
+../.venv-infra/bin/ansible-playbook -i inventories/staging/hosts.yml \
+  playbooks/site.yml --tags "common,docker,app"
+```
+
+Только проверка:
+
+```bash
+../.venv-infra/bin/ansible-playbook -i inventories/staging/hosts.yml \
+  playbooks/verify.yml --tags verify
+```
+
+Не запускайте `app` отдельно на чистой машине: ей нужны пользователь,
+Docker и базовые пакеты из `common`/`docker`.
+
 ## Роли
 
 - `common` — apt, пакеты, timezone, hostname, системный пользователь `auctions`
