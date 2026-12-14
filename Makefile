@@ -1,4 +1,4 @@
-.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter obs-check obs-up obs-down \
+.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter obs-check obs-up obs-down healthcheck-check \
 	infra-setup infra-lint infra-deploy infra-verify infra-idempotence infra-check infra-vault-edit
 
 export BACKUP_FILE
@@ -72,7 +72,10 @@ logs:
 	docker compose logs -f
 
 # Наблюдаемость: конфигурация проверяется без доступа к целевым узлам.
-obs-check:
+healthcheck-check:
+	python3 scripts/check_healthcheck.py
+
+obs-check: healthcheck-check
 	python3 scripts/check_observability.py
 	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check rules /etc/prometheus/alerts.yml
 	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check config /etc/prometheus/prometheus.yml

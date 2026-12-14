@@ -4,9 +4,10 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from auctions import observability
+from auctions import database, observability
 from auctions.config import get_settings
 from auctions.schemas import SaleCreate
 from auctions.services.sales import register_sale
@@ -203,3 +204,15 @@ def test_sale_updates_business_metrics(db_session: Session) -> None:
 
     assert observability.SALES_COMPLETED._value.get() == sales_before + 1
     assert observability.COMMISSION_TOTAL._value.get() == pytest.approx(commission_before + 125.0)
+
+
+def test_readiness_failure_updates_state_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BrokenEngine:
+        def connect(self):
+            raise OperationalError("SELECT 1", {}, Exception("database is down"))
+
+    monkeypatch.setattr(database, "engine", BrokenEngine())
+
+    assert observability.check_readiness() is False
+    assert observability.APP_READY._value.get() == 0
+    assert observability.DB_UP._value.get() == 0
