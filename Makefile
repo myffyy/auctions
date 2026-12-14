@@ -118,6 +118,7 @@ INFRA_VENV := .venv-infra
 INFRA_PYTHON := $(INFRA_VENV)/bin/python
 INFRA_ANSIBLE := $(INFRA_VENV)/bin/ansible-playbook
 INFRA_VAULT_PASSWORD_FILE ?= $(HOME)/.config/auctions/lr7-vault-pass
+INFRA_EXTRA_ARGS ?=
 ifneq ($(wildcard $(INFRA_VAULT_PASSWORD_FILE)),)
 export ANSIBLE_VAULT_PASSWORD_FILE ?= $(INFRA_VAULT_PASSWORD_FILE)
 endif
@@ -139,15 +140,15 @@ infra-lint:
 
 infra-deploy:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-deploy-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-deploy-$(INFRA_ENV).log'
 
 infra-verify:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/verify.yml 2>&1 | tee ../reports/infra-verify-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/verify.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-verify-$(INFRA_ENV).log'
 
 infra-idempotence:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-idempotence-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-idempotence-$(INFRA_ENV).log'
 	$(INFRA_PYTHON) $(INFRA_DIR)/scripts/check_idempotence.py reports/infra-idempotence-$(INFRA_ENV).log
 
 infra-check: infra-deploy infra-verify infra-idempotence
