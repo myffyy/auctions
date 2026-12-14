@@ -6,6 +6,7 @@ from auctions.auth import CurrentAccount, current_account, ensure_role
 from auctions.config import get_settings
 from auctions.dependencies import DbSession
 from auctions.models import AccountRole, Lot, Revenue, Sale
+from auctions.observability import get_logger
 from auctions.routers.web import web_sales
 from auctions.schemas import RevenueRead, SaleCreate, SaleRead
 from auctions.services.sales import (
@@ -23,7 +24,18 @@ router = APIRouter(tags=["sales"], dependencies=[Depends(current_account)])
 def create_sale(payload: SaleCreate, account: CurrentAccount, session: DbSession) -> Sale:
     ensure_role(account, AccountRole.ADMIN)
     try:
-        return register_sale(session, payload, get_settings().commission_rate)
+        sale = register_sale(session, payload, get_settings().commission_rate)
+        get_logger().info(
+            "sale_registered",
+            extra={
+                "event": "sale_registered",
+                "result": "success",
+                "sale_id": sale.id,
+                "lot_id": sale.lot_id,
+                "revenue_id": sale.revenue.id,
+            },
+        )
+        return sale
     except LotNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Лот не найден"

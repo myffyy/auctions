@@ -27,6 +27,7 @@ from auctions.models import (
     Sale,
     Seller,
 )
+from auctions.observability import get_logger
 from auctions.schemas import (
     AuctionCreate,
     AuctionRead,
@@ -109,11 +110,24 @@ def login(payload: LoginPayload, request: Request, session: DbSession) -> dict[s
         session.commit()
     account = session.scalar(select(Account).where(Account.username == payload.username))
     if account is None or not verify_password(payload.password, account.password_hash):
+        get_logger().warning(
+            "login_failed",
+            extra={
+                "event": "auth_login",
+                "result": "failure",
+                "username": payload.username,
+                "reason": "invalid_credentials",
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Неверный логин или пароль"
         )
     request.session.clear()
     request.session["account_id"] = account.id
+    get_logger().info(
+        "login_succeeded",
+        extra={"event": "auth_login", "result": "success", "username": account.username},
+    )
     return {
         "username": account.username,
         "role": account.role,
