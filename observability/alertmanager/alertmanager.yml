@@ -11,5 +11,5 @@ route:
 receivers:
   - name: webhook
     webhook_configs:
-      - url: http://alert-sink:5005/alerts
+      - url: http://127.0.0.1:5005/alerts
         send_resolved: true
