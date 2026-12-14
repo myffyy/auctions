@@ -124,6 +124,7 @@ printf '%s\\n' "$digest" > reports/release-digest.txt
                                     printf '%s' "$VAULT_PASSWORD" > reports/.vault-pass
                                     chmod 600 reports/.vault-pass
                                 ''')
+                                script {
                                 try {
                                     sh(label: 'Выкладка на staging и production с проверкой', script: '''#!/usr/bin/env bash
 set -euo pipefail
@@ -155,6 +156,7 @@ done
 ''')
                                 } finally {
                                     sh(label: 'Удалить временный vault-пароль', script: 'rm -f reports/.vault-pass')
+                                }
                                 }
                             }
                         }
