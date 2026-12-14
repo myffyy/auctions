@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from auctions.models import Buyer, Lot, LotStatus, Revenue, Sale
-from auctions.observability import COMMISSION_TOTAL, SALES_COMPLETED
+from auctions.observability import COMMISSION_TOTAL, SALES_AMOUNT_TOTAL, SALES_COMPLETED
 from auctions.schemas import SaleCreate
 
 CENT = Decimal("0.01")
@@ -85,5 +85,6 @@ def register_sale(
     if commit:
         session.refresh(sale)
     SALES_COMPLETED.inc()
+    SALES_AMOUNT_TOTAL.inc(float(payload.final_price))
     COMMISSION_TOTAL.inc(float(revenue_amount))
     return sale

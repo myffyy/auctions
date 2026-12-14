@@ -127,3 +127,11 @@ class SaleRead(ApiModel):
     final_price: Decimal
     sold_at: datetime
     revenue: RevenueRead
+
+
+class SalesSummary(ApiModel):
+    """Сводка по завершённым продажам."""
+
+    sales_count: int
+    total_sales: Decimal
+    total_commission: Decimal

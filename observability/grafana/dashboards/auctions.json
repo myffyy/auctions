@@ -815,7 +815,7 @@
       "gridPos": {
         "x": 0,
         "y": 39,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "datasource": {
@@ -871,9 +871,9 @@
       "title": "Сумма комиссии",
       "description": "Накопленная комиссия по проданным лотам.",
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 39,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "datasource": {
@@ -929,9 +929,9 @@
       "title": "Продажи в минуту",
       "description": "Интенсивность продаж.",
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 39,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "datasource": {
@@ -975,6 +975,64 @@
           "mode": "multi",
           "sort": "none"
         }
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Сумма продаж",
+      "description": "Сумма итоговых цен завершённых продаж.",
+      "gridPos": {
+        "x": 18,
+        "y": 39,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(auctions_sales_amount_total{environment=~\"$environment\"})",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyRUB",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
       }
     },
     {
