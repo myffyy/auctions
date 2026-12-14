@@ -46,6 +46,7 @@ pipeline {
         }
         stage('Стиль') { steps { sh 'make quality docker-lint-check' } }
         stage('Тесты') { steps { sh 'make test test-mutations' } }
+        stage('Наблюдаемость') { steps { sh 'make obs-check' } }
         stage('Миграции') { steps { sh 'make check-migrations' } }
         stage('Резервное копирование') { steps { sh 'make check-backup' } }
         stage('Безопасность') { steps { sh 'make sast secrets-check dependencies-check' } }

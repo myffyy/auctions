@@ -1,4 +1,4 @@
-.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter \
+.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter obs-check obs-up obs-down \
 	infra-setup infra-lint infra-deploy infra-verify infra-idempotence infra-check infra-vault-edit
 
 export BACKUP_FILE
@@ -70,6 +70,18 @@ down:
 
 logs:
 	docker compose logs -f
+
+# Наблюдаемость: конфигурация проверяется без доступа к целевым узлам.
+obs-check:
+	python3 scripts/check_observability.py
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check rules /etc/prometheus/alerts.yml
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check config /etc/prometheus/prometheus.yml
+
+obs-up:
+	OBS_HOST_IP=127.0.0.1 GRAFANA_ADMIN_PASSWORD="$${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}" docker compose -f observability/compose.yml up -d
+
+obs-down:
+	docker compose -f observability/compose.yml down
 
 container-check:
 	bash scripts/container_check.sh
