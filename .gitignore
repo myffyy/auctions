@@ -50,3 +50,5 @@ backups/
 /ansible/vault-pass
 /ansible/*.vault-pass
 
+
+observability/data/
