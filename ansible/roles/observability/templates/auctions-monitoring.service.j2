@@ -1,0 +1,19 @@
+[Unit]
+Description=Auctions monitoring stack (Prometheus, Grafana, Alertmanager, Loki)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ observability_central_dir }}
+ExecStart=/usr/bin/docker compose --env-file {{ observability_central_dir }}/.env -f {{ observability_central_dir }}/compose.yml up -d --wait --wait-timeout 180 --pull never
+ExecStop=/usr/bin/docker compose --env-file {{ observability_central_dir }}/.env -f {{ observability_central_dir }}/compose.yml down
+TimeoutStartSec=360
+TimeoutStopSec=180
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
