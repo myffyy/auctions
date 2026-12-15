@@ -114,7 +114,7 @@ CODEOWNERS и слияние в защищённую `main`. Изменения 
 
 - до: ревизия `3be5677…`, есть только `/health`, нет `/ready`, `/metrics`,
   журналы неструктурированы, мониторинг отсутствует (`before/baseline.md`);
-- после: ревизия `8e223df…` на staging и production, `/ready` 200,
+- после: ревизия `5a15bec…` на staging и production (образ `ghcr.io/myffyy/auctions@sha256:dc651454…` из основной ветки), `/ready` 200,
   `/sales/summary` 200, метрики отдаются, 11 целей Prometheus `up`,
   дашборд из 24 панелей загружен, журналы в Loki, активных алертов 0
   (`after/summary.md`, `after/evidence.txt`, `after/grafana.txt`,
