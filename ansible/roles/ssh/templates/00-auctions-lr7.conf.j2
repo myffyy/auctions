@@ -12,7 +12,7 @@ ClientAliveCountMax 2
 X11Forwarding no
 AllowAgentForwarding no
 AllowTcpForwarding local
-PermitOpen 127.0.0.1:{{ app_port }}
+PermitOpen{% for port in ssh_permit_open_ports | default([app_port]) %} 127.0.0.1:{{ port }}{% endfor %}
 GatewayPorts no
 PermitTunnel no
 UseDNS no
