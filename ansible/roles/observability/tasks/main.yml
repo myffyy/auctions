@@ -49,6 +49,25 @@
     state: present
     pull: missing
 
+- name: Install observability agent systemd unit
+  ansible.builtin.template:
+    src: auctions-observability-agent.service.j2
+    dest: /etc/systemd/system/auctions-observability-agent.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart observability agent
+
+- name: Reload systemd units for observability agent
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Enable and start observability agent service at boot
+  ansible.builtin.systemd_service:
+    name: auctions-observability-agent
+    state: started
+    enabled: true
+
 - name: Ensure central monitoring directories exist
   ansible.builtin.file:
     path: "{{ item.path }}"
@@ -111,4 +130,26 @@
     pull: missing
     wait: true
     wait_timeout: 180
+  when: obs_server | default(false) | bool
+
+- name: Install monitoring stack systemd unit
+  ansible.builtin.template:
+    src: auctions-monitoring.service.j2
+    dest: /etc/systemd/system/auctions-monitoring.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: obs_server | default(false) | bool
+  notify: Restart monitoring stack
+
+- name: Reload systemd units for monitoring stack
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: obs_server | default(false) | bool
+
+- name: Enable and start monitoring stack service at boot
+  ansible.builtin.systemd_service:
+    name: auctions-monitoring
+    state: started
+    enabled: true
   when: obs_server | default(false) | bool

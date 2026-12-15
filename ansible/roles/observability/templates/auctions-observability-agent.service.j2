@@ -1,0 +1,19 @@
+[Unit]
+Description=Auctions {{ env_name }} observability agent
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ observability_agent_dir }}
+ExecStart=/usr/bin/docker compose -f {{ observability_agent_dir }}/compose.yml up -d --wait --wait-timeout 120 --pull never
+ExecStop=/usr/bin/docker compose -f {{ observability_agent_dir }}/compose.yml down
+TimeoutStartSec=300
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

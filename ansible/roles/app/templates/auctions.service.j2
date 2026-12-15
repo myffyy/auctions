@@ -12,7 +12,7 @@ Environment=COMPOSE_PROJECT_NAME={{ compose_project }}
 ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} config --quiet
 ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} up -d --wait --wait-timeout {{ app_wait_timeout }} --pull never db
 ExecStartPre=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} run --rm --no-deps migrate
-ExecStart=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} up -d --wait --wait-timeout {{ app_wait_timeout }} --pull never db app
+ExecStart=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} up -d --wait --wait-timeout {{ app_wait_timeout }} --pull never db app postgres-exporter
 ExecStop=/usr/bin/docker compose --env-file {{ app_env_file }} -f {{ app_compose_file }} down
 TimeoutStartSec=300
 TimeoutStopSec=180
