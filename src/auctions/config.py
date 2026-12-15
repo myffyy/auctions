@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = Field(default=8000, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    metrics_port: int | None = Field(default=None, ge=1, le=65535)
+    readiness_probe_interval: float = Field(default=15.0, ge=0, le=3600)
     commission_rate: Decimal = Field(default=Decimal("10.00"), ge=0, le=100)
     session_secret: str = "change-me-before-production"
     admin_last_name: str = "Попрядухин"
