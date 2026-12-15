@@ -1,0 +1,8 @@
+---
+observability_agent_dir: /opt/auctions-observability-agent
+observability_central_dir: /opt/auctions-monitoring
+observability_loki_port: 3100
+observability_grafana_port: 3000
+observability_prometheus_port: 9090
+observability_alertmanager_port: 9093
+observability_alert_sink_port: 5005

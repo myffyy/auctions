@@ -6,6 +6,10 @@
       - compose_project is defined
       - app_image is defined
       - app_revision is defined
+      - monitoring_host_ip is defined
+      - metrics_port is defined
+      - postgres_exporter_port is defined
+      - app_postgres_exporter_image is defined
       - app_port is defined
       - db_user is defined
       - db_name is defined
@@ -117,6 +121,7 @@
       - app.env
     services:
       - app
+      - postgres-exporter
     dependencies: false
     state: present
     pull: never

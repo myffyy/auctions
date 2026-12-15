@@ -1,0 +1,71 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: auctions
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: auctions-staging-app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["192.168.64.33:18061"]
+        labels:
+          environment: staging
+          component: app
+
+  - job_name: auctions-production-app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["192.168.64.35:18061"]
+        labels:
+          environment: production
+          component: app
+
+  - job_name: node
+    static_configs:
+      - targets: ["192.168.64.33:9100"]
+        labels:
+          environment: staging
+          component: node
+      - targets: ["192.168.64.35:9100"]
+        labels:
+          environment: production
+          component: node
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["192.168.64.33:8080"]
+        labels:
+          environment: staging
+          component: cadvisor
+      - targets: ["192.168.64.35:8080"]
+        labels:
+          environment: production
+          component: cadvisor
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["192.168.64.33:9187"]
+        labels:
+          environment: staging
+          component: postgres
+      - targets: ["192.168.64.35:9187"]
+        labels:
+          environment: production
+          component: postgres
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]

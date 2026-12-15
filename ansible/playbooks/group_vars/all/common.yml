@@ -38,3 +38,9 @@ docker_ce_cli_version: "5:29.10.1-1~debian.12~bookworm"
 docker_containerd_version: "2.4.2-4~debian.12~bookworm"
 docker_buildx_version: "0.39.1-1~debian.12~bookworm"
 docker_compose_version: "5.8.1-1~debian.12~bookworm"
+
+# Наблюдаемость: центральный узел с Prometheus/Grafana/Alertmanager/Loki.
+monitoring_host_ip: 192.168.64.35
+metrics_port: 18061
+postgres_exporter_port: 9187
+grafana_admin_username: admin

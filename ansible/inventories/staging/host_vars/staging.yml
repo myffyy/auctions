@@ -1,3 +1,4 @@
 ---
 node_name: staging
 node_role: application
+obs_server: false

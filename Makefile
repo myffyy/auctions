@@ -1,4 +1,4 @@
-.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter \
+.PHONY: setup test-setup run test test-unit test-mutations quality sast format migrate check-migrations backup restore check-backup verify up down logs container-check docker-linter obs-check obs-up obs-down \
 	infra-setup infra-lint infra-deploy infra-verify infra-idempotence infra-check infra-vault-edit
 
 export BACKUP_FILE
@@ -71,6 +71,18 @@ down:
 logs:
 	docker compose logs -f
 
+# Наблюдаемость: конфигурация проверяется без доступа к целевым узлам.
+obs-check:
+	python3 scripts/check_observability.py
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check rules /etc/prometheus/alerts.yml
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v2.53.1 check config /etc/prometheus/prometheus.yml
+
+obs-up:
+	OBS_HOST_IP=127.0.0.1 GRAFANA_ADMIN_PASSWORD="$${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}" docker compose -f observability/compose.yml up -d
+
+obs-down:
+	docker compose -f observability/compose.yml down
+
 container-check:
 	bash scripts/container_check.sh
 
@@ -106,6 +118,7 @@ INFRA_VENV := .venv-infra
 INFRA_PYTHON := $(INFRA_VENV)/bin/python
 INFRA_ANSIBLE := $(INFRA_VENV)/bin/ansible-playbook
 INFRA_VAULT_PASSWORD_FILE ?= $(HOME)/.config/auctions/lr7-vault-pass
+INFRA_EXTRA_ARGS ?=
 ifneq ($(wildcard $(INFRA_VAULT_PASSWORD_FILE)),)
 export ANSIBLE_VAULT_PASSWORD_FILE ?= $(INFRA_VAULT_PASSWORD_FILE)
 endif
@@ -127,15 +140,15 @@ infra-lint:
 
 infra-deploy:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-deploy-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-deploy-$(INFRA_ENV).log'
 
 infra-verify:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/verify.yml 2>&1 | tee ../reports/infra-verify-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/verify.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-verify-$(INFRA_ENV).log'
 
 infra-idempotence:
 	@mkdir -p reports
-	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml 2>&1 | tee ../reports/infra-idempotence-$(INFRA_ENV).log'
+	@bash -o pipefail -c 'cd $(INFRA_DIR) && ../$(INFRA_VENV)/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml playbooks/site.yml $(INFRA_EXTRA_ARGS) 2>&1 | tee ../reports/infra-idempotence-$(INFRA_ENV).log'
 	$(INFRA_PYTHON) $(INFRA_DIR)/scripts/check_idempotence.py reports/infra-idempotence-$(INFRA_ENV).log
 
 infra-check: infra-deploy infra-verify infra-idempotence

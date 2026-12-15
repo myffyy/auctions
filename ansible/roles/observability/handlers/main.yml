@@ -1,0 +1,32 @@
+---
+- name: Restart observability agent
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - -f
+      - "{{ observability_agent_dir }}/compose.yml"
+      - up
+      - -d
+      - --force-recreate
+      - --pull
+      - missing
+  changed_when: true
+  listen: Restart observability agent
+
+- name: Restart monitoring stack
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --env-file
+      - "{{ observability_central_dir }}/.env"
+      - -f
+      - "{{ observability_central_dir }}/compose.yml"
+      - up
+      - -d
+      - --force-recreate
+      - --pull
+      - missing
+  changed_when: true
+  listen: Restart monitoring stack

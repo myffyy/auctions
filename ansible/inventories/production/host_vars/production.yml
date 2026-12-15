@@ -1,3 +1,4 @@
 ---
 node_name: production
 node_role: application
+obs_server: true

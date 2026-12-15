@@ -1,0 +1,114 @@
+---
+- name: Validate observability variables
+  ansible.builtin.assert:
+    that:
+      - monitoring_host_ip is defined
+      - env_name is defined
+      - metrics_port is defined
+      - postgres_exporter_port is defined
+      - vault_grafana_admin_password is defined
+    fail_msg: "Не заданы переменные наблюдаемости или секрет Grafana."
+    quiet: true
+  no_log: true
+
+- name: Ensure observability agent directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ observability_agent_dir }}"
+    - "{{ observability_agent_dir }}/promtail"
+
+- name: Install observability agent Compose definition
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../observability/agent.compose.yml"
+    dest: "{{ observability_agent_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart observability agent
+
+- name: Install Promtail configuration
+  ansible.builtin.template:
+    src: promtail.yml.j2
+    dest: "{{ observability_agent_dir }}/promtail/promtail.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart observability agent
+
+- name: Ensure observability agent is running
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_agent_dir }}"
+    project_name: auctions-observability-agent
+    files:
+      - compose.yml
+    state: present
+    pull: missing
+
+- name: Ensure central monitoring directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ observability_central_dir }}", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/prometheus", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/alertmanager", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/alert-sink", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/loki", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/grafana/provisioning/datasources", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/grafana/provisioning/dashboards", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/grafana/dashboards", owner: root, group: root, mode: "0755"}
+    - {path: "{{ observability_central_dir }}/data", owner: "10001", group: "10001", mode: "0750"}
+  when: obs_server | default(false) | bool
+
+- name: Install central monitoring configuration
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../observability/{{ item.src }}"
+    dest: "{{ observability_central_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: compose.yml, dest: compose.yml}
+    - {src: prometheus/prometheus.yml, dest: prometheus/prometheus.yml}
+    - {src: prometheus/alerts.yml, dest: prometheus/alerts.yml}
+    - {src: alertmanager/alertmanager.yml, dest: alertmanager/alertmanager.yml}
+    - {src: alert-sink/sink.py, dest: alert-sink/sink.py}
+    - {src: loki/loki.yml, dest: loki/loki.yml}
+    - {src: grafana/provisioning/datasources/datasources.yml, dest: grafana/provisioning/datasources/datasources.yml}
+    - {src: grafana/provisioning/dashboards/dashboards.yml, dest: grafana/provisioning/dashboards/dashboards.yml}
+    - {src: grafana/dashboards/auctions.json, dest: grafana/dashboards/auctions.json}
+  when: obs_server | default(false) | bool
+  notify: Restart monitoring stack
+
+- name: Install monitoring environment file
+  ansible.builtin.template:
+    src: monitoring.env.j2
+    dest: "{{ observability_central_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: obs_server | default(false) | bool
+  no_log: true
+  notify: Restart monitoring stack
+
+- name: Ensure central monitoring stack is running
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_central_dir }}"
+    project_name: auctions-monitoring
+    files:
+      - compose.yml
+    env_files:
+      - .env
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 180
+  when: obs_server | default(false) | bool

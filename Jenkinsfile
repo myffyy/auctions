@@ -46,6 +46,7 @@ pipeline {
         }
         stage('Стиль') { steps { sh 'make quality docker-lint-check' } }
         stage('Тесты') { steps { sh 'make test test-mutations' } }
+        stage('Наблюдаемость') { steps { sh 'make obs-check' } }
         stage('Миграции') { steps { sh 'make check-migrations' } }
         stage('Резервное копирование') { steps { sh 'make check-backup' } }
         stage('Безопасность') { steps { sh 'make sast secrets-check dependencies-check' } }
@@ -107,25 +108,57 @@ printf '%s\\n' "$digest" > reports/release-digest.txt
                         }
                     }
                 }
-                stage('Staging и приёмка') {
+                stage('Развёртывание через Ansible и приёмка') {
                     steps {
                         withCredentials([
-                            sshUserPrivateKey(credentialsId: 'auctions-lr6-staging-ssh', keyFileVariable: 'STAGING_KEY', usernameVariable: 'STAGING_USER'),
-                            file(credentialsId: 'auctions-lr6-known-hosts', variable: 'STAGING_HOSTS')
+                            string(credentialsId: 'auctions-lr7-vault-password', variable: 'VAULT_PASSWORD'),
+                            sshUserPrivateKey(credentialsId: 'auctions-lr7-ssh-key', keyFileVariable: 'INFRA_KEY', usernameVariable: 'INFRA_USER')
                         ]) {
-                            sh(label: 'Выкладка на staging и проверка', script: '''#!/usr/bin/env bash
+                            withEnv([
+                                "ANSIBLE_VAULT_PASSWORD_FILE=${WORKSPACE}/reports/.vault-pass",
+                                "ANSIBLE_PRIVATE_KEY_FILE=${INFRA_KEY}"
+                            ]) {
+                                sh(label: 'Подготовить временный vault-пароль', script: '''
+                                    set -euo pipefail
+                                    mkdir -p reports
+                                    printf '%s' "$VAULT_PASSWORD" > reports/.vault-pass
+                                    chmod 600 reports/.vault-pass
+                                ''')
+                                script {
+                                try {
+                                    sh(label: 'Выкладка на staging и production с проверкой', script: '''#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p reports
+sha=$(git rev-parse HEAD)
 case "${RELEASE_ACTION:-AUTO}" in
-    AUTO) args="deploy $(git rev-parse HEAD) $(cat reports/release-digest.txt)" ;;
-    DEPLOY_TAG) [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; args="deploy $RELEASE_TAG" ;;
-    ROLLBACK) args=rollback ;;
+    AUTO)
+        digest=$(cat reports/release-digest.txt)
+        [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+        revision="$sha"
+        image="ghcr.io/myffyy/auctions@$digest"
+        extra="-e app_image=$image -e app_revision=$revision"
+        ;;
+    DEPLOY_TAG)
+        [[ "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]
+        revision="$RELEASE_TAG"
+        extra="-e app_image=ghcr.io/myffyy/auctions:$revision -e app_revision=$revision"
+        ;;
+    ROLLBACK)
+        extra=""
+        ;;
     *) exit 1 ;;
 esac
-ssh -i "$STAGING_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \\
-    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_HOSTS" \\
-    "$STAGING_USER@192.168.64.24" "$args" |& tee reports/staging.log
+make infra-setup
+for environment in staging production; do
+    make infra-deploy ENV="$environment" INFRA_EXTRA_ARGS="$extra"
+    make infra-verify ENV="$environment" INFRA_EXTRA_ARGS="$extra"
+done
 ''')
+                                } finally {
+                                    sh(label: 'Удалить временный vault-пароль', script: 'rm -f reports/.vault-pass')
+                                }
+                                }
+                            }
                         }
                     }
                 }

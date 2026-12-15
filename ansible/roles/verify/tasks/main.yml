@@ -156,6 +156,99 @@
       - verify_authorized_keys_stat.stat.pw_name == common_ansible_user
     fail_msg: "Права на конфигурационные или SSH-файлы не соответствуют требованиям."
 
+- name: Verify the readiness endpoint through the database
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/ready"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_ready_response
+
+- name: Verify the readiness response
+  ansible.builtin.assert:
+    that:
+      - verify_ready_response.json.status | default('') == 'ready'
+    fail_msg: "Приложение не прошло проверку готовности /ready."
+
+- name: Read Prometheus metrics from the application
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ metrics_port }}/metrics"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_metrics_response
+
+- name: Verify required application metrics are exposed
+  ansible.builtin.assert:
+    that:
+      - "'http_requests_total' in verify_metrics_response.content"
+      - "'http_request_duration_seconds_bucket' in verify_metrics_response.content"
+      - "'app_ready' in verify_metrics_response.content"
+      - "'db_up' in verify_metrics_response.content"
+      - "'auctions_sales_completed_total' in verify_metrics_response.content"
+      - "('app_build_info{revision=\"' ~ app_revision ~ '\"} 1.0') in verify_metrics_response.content"
+    fail_msg: "На порту метрик отсутствуют обязательные метрики приложения."
+
+- name: Verify the observability agent exports node and container metrics
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ item }}/metrics"
+    status_code: 200
+    timeout: 5
+  loop:
+    - "9100"
+    - "8080"
+
+- name: Read Prometheus readiness on the monitoring host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_prometheus_port | default(9090) }}/-/ready"
+    status_code: 200
+    timeout: 5
+  when: obs_server | default(false) | bool
+
+- name: Read Grafana health on the monitoring host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_grafana_port | default(3000) }}/api/health"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_grafana_health
+  when: obs_server | default(false) | bool
+
+- name: Verify Grafana reports healthy database
+  ansible.builtin.assert:
+    that:
+      - verify_grafana_health.json.database | default('') == 'ok'
+    fail_msg: "Grafana не сообщает о здоровой базе."
+  when: obs_server | default(false) | bool
+
+- name: Read Alertmanager readiness on the monitoring host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_alertmanager_port | default(9093) }}/-/ready"
+    status_code: 200
+    timeout: 5
+  when: obs_server | default(false) | bool
+
+- name: Read Prometheus targets that are down
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_prometheus_port | default(9090) }}/api/v1/query?query=up%3D%3D0"
+    status_code: 200
+    return_content: true
+    timeout: 5
+  register: verify_prometheus_down_targets
+  retries: 15
+  delay: 4
+  until: >-
+    verify_prometheus_down_targets.status == 200 and
+    verify_prometheus_down_targets.json.data.result | length == 0
+  when: obs_server | default(false) | bool
+
+- name: Verify Prometheus scrapes every configured target
+  ansible.builtin.assert:
+    that:
+      - verify_prometheus_down_targets.json.data.result | length == 0
+    fail_msg: "Prometheus видит недоступные цели: {{ verify_prometheus_down_targets.json.data.result }}"
+  when: obs_server | default(false) | bool
+
 - name: Report successful verification
   ansible.builtin.debug:
     msg:

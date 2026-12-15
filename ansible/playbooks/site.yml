@@ -14,3 +14,5 @@
       tags: [docker]
     - role: app
       tags: [app]
+    - role: observability
+      tags: [observability]
