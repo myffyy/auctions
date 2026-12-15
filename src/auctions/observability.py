@@ -68,6 +68,7 @@ APP_READY = Gauge("app_ready", "1 if the application is ready to serve traffic")
 DB_UP = Gauge("db_up", "1 if the database is reachable")
 SALES_COMPLETED = Counter("auctions_sales_completed_total", "Completed sales")
 COMMISSION_TOTAL = Counter("auctions_commission_total", "Total accrued commission")
+SALES_AMOUNT_TOTAL = Counter("auctions_sales_amount_total", "Total amount of completed sales")
 
 
 def register_secret(value: str | None) -> None:

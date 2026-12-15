@@ -79,6 +79,13 @@
     force_source: false
   changed_when: false
 
+- name: Pull the pinned PostgreSQL exporter image
+  community.docker.docker_image:
+    name: "{{ app_postgres_exporter_image }}"
+    source: pull
+    force_source: false
+  changed_when: false
+
 - name: Ensure the database service is running
   community.docker.docker_compose_v2:
     project_src: "{{ app_dir }}"

@@ -105,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    server = ThreadingHTTPServer(("0.0.0.0", 5005), Handler)  # nosec B104
+    host = os.getenv("ALERT_SINK_HOST", "127.0.0.1")
+    server = ThreadingHTTPServer((host, 5005), Handler)  # nosec B104
     server.serve_forever()
 
 

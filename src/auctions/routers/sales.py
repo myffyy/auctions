@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from auctions.auth import CurrentAccount, current_account, ensure_role
@@ -8,7 +8,7 @@ from auctions.dependencies import DbSession
 from auctions.models import AccountRole, Lot, Revenue, Sale
 from auctions.observability import get_logger
 from auctions.routers.web import web_sales
-from auctions.schemas import RevenueRead, SaleCreate, SaleRead
+from auctions.schemas import RevenueRead, SaleCreate, SaleRead, SalesSummary
 from auctions.services.sales import (
     BuyerNotFoundError,
     LotAlreadySoldError,
@@ -59,6 +59,25 @@ def create_sale(payload: SaleCreate, account: CurrentAccount, session: DbSession
 @router.get("/sales", response_model=list[SaleRead])
 def list_sales(account: CurrentAccount, session: DbSession) -> list[Sale]:
     return web_sales(account, session)
+
+
+@router.get("/sales/summary", response_model=SalesSummary)
+def sales_summary(account: CurrentAccount, session: DbSession) -> SalesSummary:
+    """Вернуть количество продаж, сумму продаж и комиссию (только администратор)."""
+
+    ensure_role(account, AccountRole.ADMIN)
+    row = session.execute(
+        select(
+            func.count(Sale.id),
+            func.coalesce(func.sum(Sale.final_price), 0),
+            func.coalesce(func.sum(Revenue.amount), 0),
+        ).join(Revenue, Revenue.sale_id == Sale.id)
+    ).one()
+    return SalesSummary(
+        sales_count=row[0],
+        total_sales=row[1],
+        total_commission=row[2],
+    )
 
 
 @router.get("/sales/{sale_id}", response_model=SaleRead)

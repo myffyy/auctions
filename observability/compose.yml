@@ -1,39 +1,42 @@
 name: auctions-monitoring
 
+# Службы работают в сети узла: Prometheus опрашивает порты, опубликованные
+# на адресах узлов, а Grafana и Alertmanager не выходят за пределы localhost.
 services:
   prometheus:
     image: prom/prometheus:v2.53.1
+    network_mode: host
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
       - --web.enable-lifecycle
+      - --web.listen-address=127.0.0.1:9090
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
-    ports:
-      - "127.0.0.1:9090:9090"
     restart: unless-stopped
-    networks: [monitoring]
 
   alertmanager:
     image: prom/alertmanager:v0.27.0
+    network_mode: host
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      - --web.listen-address=127.0.0.1:9093
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
-    ports:
-      - "127.0.0.1:9093:9093"
     depends_on: [alert-sink]
     restart: unless-stopped
-    networks: [monitoring]
 
   alert-sink:
     image: python:3.12-alpine@sha256:e064671ca452259bab50e8e2c7bd896e39e9a343bb06ca25234adf6fe18d0fc7
+    network_mode: host
     command: ["python", "/app/sink.py"]
+    environment:
+      ALERT_SINK_HOST: 127.0.0.1
     user: "10001:10001"
     read_only: true
     tmpfs:
@@ -41,45 +44,37 @@ services:
     volumes:
       - ./alert-sink/sink.py:/app/sink.py:ro
       - ./data:/data
-    ports:
-      - "127.0.0.1:5005:5005"
     restart: unless-stopped
-    networks: [monitoring]
 
   loki:
     image: grafana/loki:3.1.1
+    network_mode: host
     command: ["-config.file=/etc/loki/loki.yml"]
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
-    ports:
-      - "${OBS_HOST_IP:?required}:3100:3100"
     restart: unless-stopped
-    networks: [monitoring]
 
   grafana:
     image: grafana/grafana:11.1.5
+    network_mode: host
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?required}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_DEFAULT_THEME: light
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    ports:
-      - "127.0.0.1:3000:3000"
     depends_on: [prometheus, loki]
     restart: unless-stopped
-    networks: [monitoring]
 
 volumes:
   prometheus-data:
   alertmanager-data:
   loki-data:
   grafana-data:
-
-networks:
-  monitoring:

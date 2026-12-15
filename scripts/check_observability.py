@@ -40,6 +40,7 @@ REQUIRED_PANELS = {
     "Перезапуски контейнеров",
     "Завершено продаж",
     "Сумма комиссии",
+    "Сумма продаж",
     "Журналы приложения (JSON)",
 }
 
@@ -120,7 +121,7 @@ def check_alerts() -> None:
     check("runbook:" in text, "у правил оповещений нет ссылок на runbook")
     alertmanager = (OBS / "alertmanager/alertmanager.yml").read_text(encoding="utf-8")
     check(
-        "http://alert-sink:5005/alerts" in alertmanager,
+        "http://127.0.0.1:5005/alerts" in alertmanager,
         "Alertmanager не отправляет оповещения в alert-sink",
     )
 
