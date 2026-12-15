@@ -137,6 +137,13 @@
       - "'allowusers ansible' in verify_ssh_effective.stdout"
     fail_msg: "SSH-конфигурация не соответствует требованиям."
 
+- name: Verify SSH allows local forwarding only to loopback ports
+  ansible.builtin.assert:
+    that:
+      - "'allowtcpforwarding local' in verify_ssh_effective.stdout"
+      - "('permitopen ' ~ (ssh_permit_open_target | default('127.0.0.1:' ~ app_port))) in verify_ssh_effective.stdout"
+    fail_msg: "SSH разрешает туннели не только к loopback-портам узла."
+
 - name: Read application environment permissions
   ansible.builtin.stat:
     path: "{{ verify_app_env_file }}"
